@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DonghuaThai Studio — แปลซับ &amp; พากย์ไทยอนิเมะจีน 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col lg:flex-row">
+
+  <!-- Left Sidebar -->
+  <aside class="w-full lg:w-80 bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col lg:h-screen lg:sticky lg:top-0">
+    <div class="p-4 border-b border-slate-800">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-indigo-400">DonghuaThai Studio</h1>
+          <p class="text-xs text-slate-400">แปลซับ &amp; พากย์ไทยอนิเมะจีน 3D / AI 漫剧</p>
+        </div>
+        <button id="btnOpenSettings" title="ตั้งค่า API & ระบบ"
+          class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm transition">
+          ⚙️
+        </button>
+      </div>
+      <div id="sysBadges" class="mt-3 flex flex-wrap gap-1.5 text-[11px]"></div>
+      <button id="btnNewProject"
+        class="mt-3 w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold text-sm text-white transition shadow">
+        + สร้างโปรเจกต์ใหม่
+      </button>
+    </div>
+
+    <div class="p-3 flex items-center justify-between text-xs text-slate-400 uppercase tracking-wider">
+      <span>รายการโปรเจกต์</span>
+      <button id="btnRefreshJobs" class="hover:text-slate-200">รีเฟรช</button>
+    </div>
+
+    <div id="jobList" class="flex-1 overflow-y-auto px-2 pb-4 space-y-1.5">
+      <p class="text-xs text-slate-500 text-center py-6">ยังไม่มีโปรเจกต์</p>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 min-w-0 p-4 lg:p-6 overflow-y-auto">
+    <!-- Toast Notification -->
+    <div id="toastBox" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm"></div>
+
+    <!-- VIEW 1: New Project -->
+    <section id="viewNewProject" class="max-w-4xl mx-auto space-y-5">
+      <div>
+        <h2 class="text-2xl font-bold text-white">สร้างโปรเจกต์ใหม่</h2>
+        <p class="text-sm text-slate-400">วางลิงก์ YouTube / Bilibili (รองรับหลายตอน) หรืออัปโหลดไฟล์ `.mp4`, `.mp3`, `.srt`</p>
+      </div>
+
+      <!-- Source Tabs -->
+      <div class="flex gap-2">
+        <button id="srcTabUrl" class="tab-btn active px-4 py-2 rounded-lg border border-slate-700 text-sm font-medium transition">
+          🔗 ลิงก์ YouTube / Bilibili
+        </button>
+        <button id="srcTabUpload" class="tab-btn px-4 py-2 rounded-lg border border-slate-700 text-sm font-medium text-slate-300 transition">
+          📁 อัปโหลดไฟล์ในเครื่อง
+        </button>
+      </div>
+
+      <!-- URL Panel -->
+      <div id="panelUrl" class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div class="md:col-span-3">
+            <label class="block text-xs text-slate-400 mb-1">URL วิดีโอหรือเพลย์ลิสต์ (Bilibili / YouTube)</label>
+            <input id="inputUrl" type="url" placeholder="https://www.bilibili.com/video/BV1... หรือ https://youtu.be/..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div class="flex items-end">
+            <button id="btnInspectUrl"
+              class="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-medium transition">
+              🔍 ตรวจสอบลิงก์
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">ชื่อโปรเจกต์ (เว้นว่างเพื่อใช้ชื่อจากคลิป)</label>
+            <input id="inputUrlTitle" type="text" placeholder="เช่น กฎสยองขวัญโรงเรียนร้าง"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">แนบ cookies.txt (ไม่บังคับ - แนะนำสำหรับ Bilibili HD/ซับ)</label>
+            <input id="inputCookies" type="file" accept=".txt"
+              class="w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700" />
+          </div>
+        </div>
+
+        <!-- Inspect Result Box -->
+        <div id="inspectResultBox" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div id="inspectTitle" class="font-semibold text-sm text-indigo-300"></div>
+              <div id="inspectMeta" class="text-xs text-slate-400"></div>
+            </div>
+            <span id="inspectSubBadge" class="text-xs px-2 py-0.5 rounded-full"></span>
+          </div>
+          <div id="playlistSelectorBox" class="hidden space-y-2">
+            <label class="block text-xs text-slate-300">เลือกช่วงตอนที่ต้องการโหลด (`--playlist-items` เช่น `1-3,5`)</label>
+            <input id="inputPlaylistItems" type="text" value="1" placeholder="1-3,5"
+              class="w-full md:w-64 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+            <div id="playlistEntriesList" class="max-h-40 overflow-y-auto text-xs text-slate-400 space-y-1 border-t border-slate-800 pt-2"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Upload Panel -->
+      <div id="panelUpload" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">เลือกไฟล์ (.mp4, .mkv, .mp3, .wav, .srt, .vtt)</label>
+          <input id="inputUploadFile" type="file" accept=".mp4,.mkv,.mov,.webm,.mp3,.wav,.m4a,.flac,.srt,.vtt"
+            class="w-full p-4 rounded-lg border-2 border-dashed border-slate-700 bg-slate-950 text-sm text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-indigo-600 file:text-white hover:file:bg-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">ชื่อโปรเจกต์ (เว้นว่างเพื่อใช้ชื่อไฟล์)</label>
+          <input id="inputUploadTitle" type="text" placeholder="เช่น โต้วหลัว ตอนที่ 120"
+            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+      </div>
+
+      <!-- Shared Pipeline Config -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <h3 class="text-sm font-semibold text-slate-200">ตั้งค่าการถอดเสียง แปลภาษา และพากย์ไทย</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="md:col-span-2">
+            <label class="block text-xs text-slate-400 mb-1">แนวเรื่อง (Genre Preset — คุมสรรพนามและสแลง)</label>
+            <select id="cfgGenrePreset" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Batch Size (บรรทัดต่อ Request)</label>
+            <input id="cfgBatchSize" type="number" min="10" max="50" value="25"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">โมเดล ASR (faster-whisper)</label>
+            <select id="cfgAsrModel" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm">
+              <option value="small">small (เร็ว)</option>
+              <option value="medium">medium (สมดุล)</option>
+              <option value="large-v3-turbo" selected>large-v3-turbo (แม่นยำ &amp; เร็ว)</option>
+              <option value="large-v3">large-v3 (แม่นยำสูงสุด)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">อุปกรณ์ประมวลผล ASR</label>
+            <select id="cfgAsrDevice" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm">
+              <option value="auto">อัตโนมัติ (แนะนำ)</option>
+              <option value="cuda">GPU (CUDA)</option>
+              <option value="cpu">CPU</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">เสียงพากย์ไทย (edge-tts)</label>
+            <select id="cfgTtsVoice" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm"></select>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">ระดับเสียงต้นฉบับตอนมิกซ์: <span id="lblOrigVol" class="text-indigo-400 font-semibold">18%</span></label>
+            <input id="cfgOrigVol" type="range" min="0" max="50" value="18" class="w-full accent-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">รูปแบบไฟล์ Export</label>
+            <select id="cfgExportFormat" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm">
+              <option value="both" selected>ทั้ง MP4 + MP3</option>
+              <option value="mp4">เฉพาะวิดีโอ MP4</option>
+              <option value="mp3">เฉพาะไฟล์เสียง MP3</option>
+            </select>
+          </div>
+          <div class="flex items-center pt-4">
+            <label class="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+              <input id="cfgBurnSub" type="checkbox" class="rounded bg-slate-950 border-slate-700 text-indigo-500" />
+              <span>ฝังซับไทยลงในวิดีโอ (Hardsub)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="pt-2 flex justify-end">
+          <button id="btnCreateJob"
+            class="px-6 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow transition">
+            🚀 สร้างโปรเจกต์และเริ่มเตรียมข้อมูล (Ingest → ASR → สกัดคลังศัพท์)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: Job Studio -->
+    <section id="viewJobStudio" class="hidden max-w-6xl mx-auto space-y-5">
+      <!-- Job Header & Progress -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 id="jobTitle" class="text-xl font-bold text-white"></h2>
+              <span id="jobStatusBadge" class="text-xs px-2.5 py-0.5 rounded-full font-medium"></span>
+            </div>
+            <p id="jobMetaLine" class="text-xs text-slate-400 mt-1"></p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnPauseJob" class="hidden px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold">
+              ⏸ หยุดพัก (Checkpoint)
+            </button>
+            <button id="btnResumeJob" class="hidden px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
+              ▶ ทำต่อจาก Checkpoint
+            </button>
+            <button id="btnToggleLogs" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs">
+              📜 ดู Log สด
+            </button>
+            <button id="btnDeleteJob" class="px-3 py-1.5 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-300 text-xs">
+              🗑 ลบ
+            </button>
+          </div>
+        </div>
+
+        <!-- Stepper -->
+        <div id="pipelineStepper" class="grid grid-cols-5 gap-2 text-center text-xs"></div>
+
+        <!-- Progress Bar -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-400 mb-1">
+            <span id="jobProgressLabel">พร้อมทำงาน</span>
+            <span id="jobProgressPct">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+            <div id="jobProgressBar" class="h-full bg-indigo-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <p id="jobErrorBox" class="hidden mt-2 text-xs text-rose-400 bg-rose-950/50 border border-rose-900 rounded-lg p-2.5"></p>
+        </div>
+
+        <!-- Live Logs Drawer -->
+        <div id="logsDrawer" class="hidden bg-slate-950 border border-slate-800 rounded-lg p-3 max-h-48 overflow-y-auto font-mono text-xs space-y-1 text-slate-300"></div>
+      </div>
+
+      <!-- Studio Tabs -->
+      <div class="flex flex-wrap gap-2">
+        <button id="studioTabGlossary" class="tab-btn active px-4 py-2 rounded-lg border border-slate-700 text-sm font-medium">
+          1. คลังศัพท์ (Glossary)
+        </button>
+        <button id="studioTabSubtitles" class="tab-btn px-4 py-2 rounded-lg border border-slate-700 text-sm font-medium text-slate-300">
+          2. ตรวจแก้ซับไตเติล (Review Editor)
+        </button>
+        <button id="studioTabDubbing" class="tab-btn px-4 py-2 rounded-lg border border-slate-700 text-sm font-medium text-slate-300">
+          3. พากย์เสียงไทย &amp; Export
+        </button>
+      </div>
+
+      <!-- TAB 1: Glossary Editor -->
+      <div id="panelGlossary" class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-semibold text-white">ตารางคลังศัพท์ประจำเรื่อง (ตรวจแก้ก่อนแปลจริง)</h3>
+            <p class="text-xs text-slate-400">AI จะยึดชื่อตัวละคร สรรพนาม และคำศัพท์เฉพาะในตารางนี้ทุก Batch</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnReExtractGlossary" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">
+              🔄 สกัดคลังศัพท์ใหม่
+            </button>
+            <button id="btnSaveGlossary" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs text-white font-medium">
+              💾 บันทึกคลังศัพท์
+            </button>
+            <button id="btnSaveAndTranslate" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs text-white font-semibold shadow">
+              ✨ บันทึกและเริ่มแปลซับทั้งหมด →
+            </button>
+          </div>
+        </div>
+
+        <!-- Characters Table -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-indigo-300">รายชื่อตัวละคร &amp; สรรพนาม</h4>
+            <button id="btnAddChar" class="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-indigo-300">+ เพิ่มตัวละคร</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-2 pr-2">ชื่อจีน</th>
+                  <th class="py-2 pr-2">ชื่อไทย</th>
+                  <th class="py-2 pr-2 w-24">เพศ</th>
+                  <th class="py-2 pr-2">บทบาท</th>
+                  <th class="py-2 pr-2">สรรพนามที่ใช้</th>
+                  <th class="py-2 pr-2">หมายเหตุ</th>
+                  <th class="py-2 w-10"></th>
+                </tr>
+              </thead>
+              <tbody id="glossaryCharBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Terms Table -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-indigo-300">ศัพท์เฉพาะ / ระดับพลัง / สกิล / สถานที่</h4>
+            <button id="btnAddTerm" class="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-indigo-300">+ เพิ่มคำศัพท์</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-2 pr-2">คำจีน</th>
+                  <th class="py-2 pr-2">คำแปลไทย</th>
+                  <th class="py-2 pr-2 w-28">หมวดหมู่</th>
+                  <th class="py-2 pr-2">หมายเหตุ</th>
+                  <th class="py-2 w-10"></th>
+                </tr>
+              </thead>
+              <tbody id="glossaryTermBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Style Notes -->
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">แนวทางการแปลเพิ่มเติม (Style Notes)</label>
+          <textarea id="glossaryStyleNotes" rows="2"
+            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
+            placeholder="เช่น เน้นภาษาพูดกระชับ ลุ้นระทึก ไม่ใช้คำราชาศัพท์"></textarea>
+        </div>
+      </div>
+
+      <!-- TAB 2: Subtitle Review Editor -->
+      <div id="panelSubtitles" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="subSearch" type="text" placeholder="ค้นหาคำจีน/คำไทย..."
+              class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs w-52 focus:outline-none focus:border-indigo-500" />
+            <select id="subFilter" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs">
+              <option value="all">ทั้งหมด</option>
+              <option value="needs_fix">เฉพาะบรรทัด [รอแก้] / ว่าง</option>
+              <option value="edited">เฉพาะที่แก้ไขแล้ว</option>
+            </select>
+            <span id="subCountLabel" class="text-xs text-slate-400"></span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <a id="btnExportSrtTh" href="#" target="_blank"
+              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">
+              ⬇ Export .srt (ไทยล้วน)
+            </a>
+            <a id="btnExportSrtBi" href="#" target="_blank"
+              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">
+              ⬇ Export .srt (สองภาษา จีน+ไทย)
+            </a>
+            <button id="btnGoDubbing" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs text-white font-semibold">
+              🎙 ไปหน้าพากย์เสียงไทย →
+            </button>
+          </div>
+        </div>
+
+        <audio id="previewAudioPlayer" class="hidden"></audio>
+
+        <div class="overflow-x-auto border border-slate-800 rounded-lg">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead class="bg-slate-950 text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-2.5 px-3 w-36">Timestamp</th>
+                <th class="py-2.5 px-3 w-2/5">ต้นฉบับจีน</th>
+                <th class="py-2.5 px-3">คำแปลไทย (แก้ไขแล้วบันทึกอัตโนมัติ)</th>
+                <th class="py-2.5 px-3 w-32 text-right">เครื่องมือ</th>
+              </tr>
+            </thead>
+            <tbody id="subtitleTableBody" class="divide-y divide-slate-800/80"></tbody>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <button id="btnSubPrevPage" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40">← ก่อนหน้า</button>
+          <span id="subPageInfo">หน้า 1 / 1</span>
+          <button id="btnSubNextPage" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40">ถัดไป →</button>
+        </div>
+      </div>
+
+      <!-- TAB 3: Dubbing & Export -->
+      <div id="panelDubbing" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-semibold text-white">สร้างเสียงพากย์ไทย &amp; มิกซ์ไฟล์ (Smart Sync)</h3>
+            <p class="text-xs text-slate-400">รองรับ Dynamic `atempo` อัตโนมัติ, กันเสียงพากย์ทับกัน และแคชเสียงรายบรรทัด</p>
+          </div>
+          <button id="btnStartDubbing"
+            class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold shadow">
+            🎙 เริ่มสร้างเสียงพากย์ &amp; Export
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-950 border border-slate-800 rounded-lg p-4">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">เสียงพากย์ไทย</label>
+            <select id="dubVoice" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">ความเร็วพื้นฐาน (Base Rate)</label>
+            <select id="dubBaseRate" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm">
+              <option value="-10%">-10% (ช้าลงเล็กน้อย)</option>
+              <option value="+0%" selected>+0% (ปกติ)</option>
+              <option value="+5%">+5% (กระชับ)</option>
+              <option value="+10%">+10% (เร็วขึ้น)</option>
+              <option value="+15%">+15% (เร็ว)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">เพดานเร่งความเร็ว Dynamic atempo</label>
+            <input id="dubMaxAtempo" type="number" step="0.05" min="1.0" max="1.6" value="1.35"
+              class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">ระดับเสียงต้นฉบับตอนมิกซ์: <span id="lblDubOrigVol" class="text-emerald-400 font-semibold">18%</span></label>
+            <input id="dubOrigVol" type="range" min="0" max="50" value="18" class="w-full accent-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">รูปแบบ Export</label>
+            <select id="dubExportFormat" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm">
+              <option value="both">ทั้ง MP4 + MP3</option>
+              <option value="mp4">เฉพาะวิดีโอ MP4</option>
+              <option value="mp3">เฉพาะไฟล์เสียง MP3</option>
+            </select>
+          </div>
+          <div class="flex items-center pt-4">
+            <label class="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+              <input id="dubBurnSub" type="checkbox" class="rounded bg-slate-900 border-slate-700 text-emerald-500" />
+              <span>ฝังซับไทยลงในวิดีโอ (Hardsub)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Output Downloads & Preview -->
+        <div id="outputsBox" class="space-y-3">
+          <h4 class="text-sm font-semibold text-slate-200">ไฟล์ผลลัพธ์พร้อมดาวน์โหลด</h4>
+          <div id="outputLinks" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          <div id="outputMediaPreview" class="pt-2"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-lg font-bold text-white">⚙️ ตั้งค่า LLM API &amp; ค่าเริ่มต้นระบบ</h3>
+        <button id="btnCloseSettings" class="text-slate-400 hover:text-white text-lg">✕</button>
+      </div>
+
+      <div class="space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">LLM Provider ที่ใช้งาน</label>
+            <select id="setActiveProvider" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm">
+              <option value="gemini">Google Gemini (GenAI SDK)</option>
+              <option value="deepseek">DeepSeek (OpenAI-compatible)</option>
+              <option value="groq">Groq (OpenAI-compatible)</option>
+              <option value="ollama">Local Ollama (OpenAI-compatible)</option>
+              <option value="openai_compatible">OpenAI / Custom Compatible</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Model Name</label>
+            <input id="setActiveModel" type="text" placeholder="gemini-2.5-flash / deepseek-chat"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">API Key (สำหรับ Provider ที่เลือก)</label>
+            <input id="setProviderKey" type="password" placeholder="วาง API Key ที่นี่"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Base URL (เว้นว่างสำหรับ Gemini)</label>
+            <input id="setProviderBaseUrl" type="text" placeholder="https://api.deepseek.com/v1"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button id="btnTestLLM" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium">
+            🔌 ทดสอบการเชื่อมต่อ API
+          </button>
+          <span id="testLlmStatus" class="text-xs text-slate-400"></span>
+        </div>
+
+        <hr class="border-slate-800" />
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Default Batch Size</label>
+            <input id="setBatchSize" type="number" min="10" max="50" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Context Window (บรรทัดก่อนหน้า)</label>
+            <input id="setContextWindow" type="number" min="0" max="15" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Max JSON Retries</label>
+            <input id="setMaxRetries" type="number" min="1" max="5" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+        <button id="btnCancelSettings" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm">ยกเลิก</button>
+        <button id="btnSaveSettings" class="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">💾 บันทึกการตั้งค่า</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
