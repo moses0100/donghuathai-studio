@@ -118,7 +118,13 @@ def run_asr(job_id: str, jm: JobManager) -> JobData:
         )
         return job
 
-    audio_path = jm.resolve_job_file(job_id, job.input.audio_path)
+    # Prefer clean Demucs-separated vocals if available for higher ASR accuracy
+    vocals_path = jm.resolve_job_file(job_id, job.input.vocals_path)
+    audio_path = (
+        vocals_path
+        if (vocals_path and vocals_path.exists())
+        else jm.resolve_job_file(job_id, job.input.audio_path)
+    )
     if not audio_path or not audio_path.exists():
         # Attempt to extract audio from video_path if present
         video_path = jm.resolve_job_file(job_id, job.input.video_path)

@@ -16,6 +16,7 @@ def utc_now_iso() -> str:
 class JobStatus(str, Enum):
     CREATED = "CREATED"
     INGESTING = "INGESTING"
+    SEPARATING = "SEPARATING"
     ASR_RUNNING = "ASR_RUNNING"
     GLOSSARY_EXTRACTING = "GLOSSARY_EXTRACTING"
     AWAITING_GLOSSARY = "AWAITING_GLOSSARY"
@@ -50,6 +51,8 @@ class JobInput(BaseModel):
     original_filename: Optional[str] = None
     video_path: Optional[str] = None
     audio_path: Optional[str] = None
+    vocals_path: Optional[str] = None
+    bgm_sfx_path: Optional[str] = None
     source_srt_path: Optional[str] = None
     used_softsub: bool = False
     duration_sec: Optional[float] = None
@@ -79,6 +82,9 @@ class DubbingConfig(BaseModel):
     max_atempo: float = Field(default=1.35, ge=1.0, le=2.0)
     min_gap_ms: int = Field(default=80, ge=0, le=500)
     original_volume: float = Field(default=0.18, ge=0.0, le=1.0)
+    separate_vocals: bool = True
+    separator_model: str = "htdemucs"
+    bgm_volume: float = Field(default=0.85, ge=0.0, le=1.5)
     burn_subtitles: bool = False
     export_format: Literal["mp4", "mp3", "both"] = "mp4"
 
@@ -91,6 +97,7 @@ class JobConfig(BaseModel):
 
 class JobCheckpoint(BaseModel):
     ingest_done: bool = False
+    separation_done: bool = False
     asr_done: bool = False
     glossary_done: bool = False
     glossary_approved: bool = False

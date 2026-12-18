@@ -19,6 +19,7 @@ const state = {
 const STATUS_LABELS = {
   CREATED: ["สร้างใหม่", "bg-slate-800 text-slate-300"],
   INGESTING: ["กำลังโหลดสื่อ", "bg-sky-900/70 text-sky-300"],
+  SEPARATING: ["กำลังแยกเสียง BGM/SFX", "bg-emerald-900/70 text-emerald-300"],
   ASR_RUNNING: ["กำลังถอดเสียง ASR", "bg-cyan-900/70 text-cyan-300"],
   GLOSSARY_EXTRACTING: ["กำลังสกัดคลังศัพท์", "bg-violet-900/70 text-violet-300"],
   AWAITING_GLOSSARY: ["รอตรวจคลังศัพท์", "bg-amber-900/70 text-amber-300"],
@@ -102,10 +103,14 @@ async function loadSettings() {
 
     // System badges
     const ff = data.system?.ffmpeg;
+    const dm = data.system?.demucs;
     const dev = data.system?.detected_device || "cpu";
     $("sysBadges").innerHTML = `
       <span class="px-2 py-0.5 rounded-full ${ff?.ffmpeg_ok ? "bg-emerald-950 text-emerald-400" : "bg-rose-950 text-rose-400"}">
         FFmpeg: ${ff?.ffmpeg_ok ? "พร้อม" : "ไม่พบ"}
+      </span>
+      <span class="px-2 py-0.5 rounded-full ${dm?.available ? "bg-emerald-950 text-emerald-400" : "bg-amber-950 text-amber-300"}">
+        Demucs: ${dm?.available ? dm.device.toUpperCase() : "ยังไม่ติดตั้ง"}
       </span>
       <span class="px-2 py-0.5 rounded-full ${dev === "cuda" ? "bg-indigo-950 text-indigo-300" : "bg-slate-800 text-slate-300"}">
         ASR: ${dev.toUpperCase()}
@@ -130,9 +135,10 @@ async function loadSettings() {
     $("cfgAsrDevice").value = state.settings.asr_device || "auto";
     $("cfgBatchSize").value = state.settings.batch_size || 25;
     $("cfgTtsVoice").value = state.settings.tts_voice || "th-TH-NiwatNeural";
-    const volPct = Math.round((state.settings.original_volume ?? 0.18) * 100);
-    $("cfgOrigVol").value = volPct;
-    $("lblOrigVol").textContent = `${volPct}%`;
+    const bgmPct = Math.round((state.settings.bgm_volume ?? 0.85) * 100);
+    $("cfgBgmVol").value = bgmPct;
+    $("lblBgmVol").textContent = `${bgmPct}%`;
+    $("cfgSeparateVocals").checked = state.settings.separate_vocals !== false;
   } catch (err) {
     toast(`โหลดค่าตั้งค่าไม่สำเร็จ: ${err.message}`, "error");
   }
@@ -332,6 +338,8 @@ async function createProjectHandler() {
     fd.append("batch_size", $("cfgBatchSize").value);
     fd.append("tts_voice", $("cfgTtsVoice").value);
     fd.append("original_volume", String(Number($("cfgOrigVol").value) / 100));
+    fd.append("separate_vocals", $("cfgSeparateVocals").checked ? "true" : "false");
+    fd.append("bgm_volume", String(Number($("cfgBgmVol").value) / 100));
     fd.append("export_format", $("cfgExportFormat").value);
     fd.append("burn_subtitles", $("cfgBurnSub").checked ? "true" : "false");
     fd.append("auto_start", "true");
@@ -454,7 +462,7 @@ function updateLiveProgressUI(p) {
   $("jobProgressBar").style.width = `${pct}%`;
   if (p.log?.msg) $("jobProgressLabel").textContent = p.log.msg;
 
-  const activeStatuses = ["INGESTING", "ASR_RUNNING", "GLOSSARY_EXTRACTING", "TRANSLATING", "DUBBING", "MIXING"];
+  const activeStatuses = ["INGESTING", "SEPARATING", "ASR_RUNNING", "GLOSSARY_EXTRACTING", "TRANSLATING", "DUBBING", "MIXING"];
   const running = activeStatuses.includes(p.status);
   $("btnPauseJob").classList.toggle("hidden", !running);
   $("btnResumeJob").classList.toggle("hidden", running || p.status === "COMPLETED");
@@ -829,8 +837,17 @@ function renderDubbingTab() {
   const volPct = Math.round((d.original_volume ?? 0.18) * 100);
   $("dubOrigVol").value = volPct;
   $("lblDubOrigVol").textContent = `${volPct}%`;
+  const bgmPct = Math.round((d.bgm_volume ?? 0.85) * 100);
+  $("dubBgmVol").value = bgmPct;
+  $("lblDubBgmVol").textContent = `${bgmPct}%`;
+  $("dubSeparateVocals").checked = d.separate_vocals !== false;
   $("dubExportFormat").value = d.export_format || "both";
   $("dubBurnSub").checked = Boolean(d.burn_subtitles);
+
+  const hasBgm = Boolean(job.input?.bgm_sfx_path);
+  $("dubSeparationStatus").innerHTML = hasBgm
+    ? `<span class="text-emerald-400">✓ แยกแทร็ก BGM/SFX เรียบร้อยแล้ว (พร้อมมิกซ์แบบไร้เสียงจีนแทรก)</span>`
+    : `<span class="text-amber-300">ยังไม่ได้แยกแทร็ก BGM/SFX (กดปุ่ม "แยกเสียง BGM/SFX" ด้านบนได้)</span>`;
 
   const out = job.outputs || {};
   const cards = [];
@@ -873,6 +890,8 @@ async function startDubbingHandler() {
           base_rate: $("dubBaseRate").value,
           max_atempo: parseFloat($("dubMaxAtempo").value) || 1.35,
           original_volume: Number($("dubOrigVol").value) / 100,
+          separate_vocals: $("dubSeparateVocals").checked,
+          bgm_volume: Number($("dubBgmVol").value) / 100,
           export_format: $("dubExportFormat").value,
           burn_subtitles: $("dubBurnSub").checked,
         },
@@ -921,7 +940,8 @@ function bindEvents() {
     $("panelUrl").classList.add("hidden");
   });
 
-  $("cfgOrigVol").addEventListener("input", (e) => ($("lblOrigVol").textContent = `${e.target.value}%`));
+  $("cfgBgmVol").addEventListener("input", (e) => ($("lblBgmVol").textContent = `${e.target.value}%`));
+  $("dubBgmVol").addEventListener("input", (e) => ($("lblDubBgmVol").textContent = `${e.target.value}%`));
   $("dubOrigVol").addEventListener("input", (e) => ($("lblDubOrigVol").textContent = `${e.target.value}%`));
 
   $("btnInspectUrl").addEventListener("click", inspectUrlHandler);
@@ -1005,8 +1025,21 @@ function bindEvents() {
     renderSubtitleTable();
   });
 
-  // Dubbing
+  // Dubbing & Vocal Separation
   $("btnStartDubbing").addEventListener("click", startDubbingHandler);
+  $("btnRunSeparate").addEventListener("click", async () => {
+    if (!state.currentJobId) return;
+    try {
+      await apiFetch(`/api/jobs/${state.currentJobId}/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage: "separate" }),
+      });
+      toast("เริ่มแยกเสียงพูดจีนออกจาก BGM/SFX ด้วย Demucs แล้ว!", "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", init);

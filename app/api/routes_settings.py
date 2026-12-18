@@ -12,6 +12,7 @@ from app.core.asr import SUPPORTED_ASR_MODELS, detect_best_device
 from app.core.dubber import THAI_VOICES
 from app.core.llm_client import LLMClient
 from app.core.prompts import GENRE_PRESETS
+from app.core.separator import check_demucs_available
 from app.utils.ffmpeg_utils import check_ffmpeg_available
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -35,6 +36,7 @@ def get_settings() -> dict[str, Any]:
         "asr_models": SUPPORTED_ASR_MODELS,
         "system": {
             "ffmpeg": check_ffmpeg_available(),
+            "demucs": check_demucs_available(),
             "detected_device": device,
             "detected_compute_type": compute_type,
         },

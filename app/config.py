@@ -131,6 +131,9 @@ class RuntimeSettings(BaseModel):
     max_atempo: float = 1.35
     min_gap_ms: int = 80
     original_volume: float = 0.18
+    separate_vocals: bool = True
+    separator_model: str = "htdemucs"
+    bgm_volume: float = 0.85
 
 
 env_settings = EnvSettings()

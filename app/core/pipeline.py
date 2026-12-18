@@ -11,12 +11,13 @@ from app.core.asr import run_asr
 from app.core.downloader import ingest_from_url
 from app.core.dubber import run_dubbing
 from app.core.job_manager import JobManager, JobPausedError, job_manager
+from app.core.separator import run_vocal_separation
 from app.core.translator import extract_glossary, run_translation
 from app.models.schemas import JobStatus, SourceType
 
 logger = logging.getLogger(__name__)
 
-TargetStage = Literal["auto", "prepare", "glossary", "translate", "dub"]
+TargetStage = Literal["auto", "prepare", "separate", "glossary", "translate", "dub"]
 
 
 class PipelineRunner:
@@ -59,6 +60,8 @@ class PipelineRunner:
 
             if target_stage == "prepare":
                 self._run_prepare(job_id, force_glossary=force_glossary)
+            elif target_stage == "separate":
+                run_vocal_separation(job_id, self.jm, force=True)
             elif target_stage == "glossary":
                 extract_glossary(job_id, self.jm, force=True)
             elif target_stage == "translate":
@@ -96,6 +99,10 @@ class PipelineRunner:
         if not job.checkpoint.ingest_done and job.input.source_type == SourceType.URL:
             download_video = job.config.dubbing.export_format in ("mp4", "both")
             ingest_from_url(job_id, self.jm, download_video=download_video)
+            job = self.jm.load_job(job_id)
+
+        if job.config.dubbing.separate_vocals and not job.checkpoint.separation_done:
+            run_vocal_separation(job_id, self.jm)
             job = self.jm.load_job(job_id)
 
         if not job.checkpoint.asr_done:

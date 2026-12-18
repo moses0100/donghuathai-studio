@@ -614,22 +614,28 @@ def run_dubbing(job_id: str, jm: JobManager) -> JobData:
             target_total_ms=target_total_ms,
         )
 
-        # 4. Mix voice track with ducked original audio -> MP3
-        jm.update_progress(
-            job_id,
-            progress=88.0,
-            message=f"กำลังมิกซ์เสียงพากย์กับเสียงต้นฉบับ ({int(dub_cfg.original_volume * 100)}%)...",
-        )
+        # 4. Mix voice track with clean BGM/SFX (Demucs) OR ducked original audio -> MP3
         orig_video = jm.resolve_job_file(job_id, job.input.video_path)
         orig_audio = jm.resolve_job_file(job_id, job.input.audio_path)
-        orig_media_for_mix = orig_video if (orig_video and orig_video.exists()) else orig_audio
+        bgm_sfx = jm.resolve_job_file(job_id, job.input.bgm_sfx_path)
+
+        if bgm_sfx and bgm_sfx.exists() and dub_cfg.separate_vocals:
+            mix_bg_media = bgm_sfx
+            mix_bg_vol = dub_cfg.bgm_volume
+            mix_msg = f"กำลังมิกซ์เสียงพากย์กับแทร็ก BGM/SFX ล้วน ({int(mix_bg_vol * 100)}%)..."
+        else:
+            mix_bg_media = orig_video if (orig_video and orig_video.exists()) else orig_audio
+            mix_bg_vol = dub_cfg.original_volume
+            mix_msg = f"กำลังมิกซ์เสียงพากย์กับเสียงต้นฉบับ ({int(mix_bg_vol * 100)}%)..."
+
+        jm.update_progress(job_id, progress=88.0, message=mix_msg)
 
         mixed_mp3 = out_dir / "dubbed_mix.mp3"
         _mix_audio_to_mp3(
             voice_wav=voice_track_wav,
-            original_media=orig_media_for_mix,
+            original_media=mix_bg_media,
             output_mp3=mixed_mp3,
-            original_volume=dub_cfg.original_volume,
+            original_volume=mix_bg_vol,
         )
 
         # Ensure latest SRT files exist before optional burn-in

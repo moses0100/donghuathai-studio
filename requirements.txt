@@ -9,6 +9,7 @@ python-dotenv>=1.0.1
 # Media & ASR
 yt-dlp>=2024.12.0
 faster-whisper>=1.1.0
+demucs>=4.0.1
 
 # LLM Clients (Phase 2)
 openai>=1.55.0

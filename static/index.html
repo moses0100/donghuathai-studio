@@ -162,8 +162,9 @@
           </div>
 
           <div>
-            <label class="block text-xs text-slate-400 mb-1">ระดับเสียงต้นฉบับตอนมิกซ์: <span id="lblOrigVol" class="text-indigo-400 font-semibold">18%</span></label>
-            <input id="cfgOrigVol" type="range" min="0" max="50" value="18" class="w-full accent-indigo-500" />
+            <label class="block text-xs text-slate-400 mb-1">ระดับ BGM/SFX (เมื่อแยกเสียง) / ต้นฉบับ: <span id="lblBgmVol" class="text-emerald-400 font-semibold">85%</span></label>
+            <input id="cfgBgmVol" type="range" min="0" max="120" value="85" class="w-full accent-emerald-500" />
+            <input id="cfgOrigVol" type="hidden" value="18" />
           </div>
           <div>
             <label class="block text-xs text-slate-400 mb-1">รูปแบบไฟล์ Export</label>
@@ -173,8 +174,12 @@
               <option value="mp3">เฉพาะไฟล์เสียง MP3</option>
             </select>
           </div>
-          <div class="flex items-center pt-4">
-            <label class="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+          <div class="flex flex-col justify-center gap-2 pt-2">
+            <label class="inline-flex items-center gap-2 text-xs text-emerald-300 cursor-pointer">
+              <input id="cfgSeparateVocals" type="checkbox" checked class="rounded bg-slate-950 border-slate-700 text-emerald-500" />
+              <span>🎵 แยกเสียงพูดจีนออกจาก BGM/SFX (Demucs)</span>
+            </label>
+            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
               <input id="cfgBurnSub" type="checkbox" class="rounded bg-slate-950 border-slate-700 text-indigo-500" />
               <span>ฝังซับไทยลงในวิดีโอ (Hardsub)</span>
             </label>
@@ -384,10 +389,16 @@
             <h3 class="text-base font-semibold text-white">สร้างเสียงพากย์ไทย &amp; มิกซ์ไฟล์ (Smart Sync)</h3>
             <p class="text-xs text-slate-400">รองรับ Dynamic `atempo` อัตโนมัติ, กันเสียงพากย์ทับกัน และแคชเสียงรายบรรทัด</p>
           </div>
-          <button id="btnStartDubbing"
-            class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold shadow">
-            🎙 เริ่มสร้างเสียงพากย์ &amp; Export
-          </button>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnRunSeparate"
+              class="px-3.5 py-2 rounded-lg bg-indigo-950 hover:bg-indigo-900 border border-indigo-700 text-indigo-200 text-xs font-semibold">
+              🎵 แยกเสียง BGM/SFX (Demucs)
+            </button>
+            <button id="btnStartDubbing"
+              class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold shadow">
+              🎙 เริ่มสร้างเสียงพากย์ &amp; Export
+            </button>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-950 border border-slate-800 rounded-lg p-4">
@@ -411,8 +422,12 @@
               class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm" />
           </div>
           <div>
-            <label class="block text-xs text-slate-400 mb-1">ระดับเสียงต้นฉบับตอนมิกซ์: <span id="lblDubOrigVol" class="text-emerald-400 font-semibold">18%</span></label>
-            <input id="dubOrigVol" type="range" min="0" max="50" value="18" class="w-full accent-emerald-500" />
+            <label class="block text-xs text-slate-400 mb-1">ระดับ BGM/SFX ล้วน (เมื่อแยกเสียงแล้ว): <span id="lblDubBgmVol" class="text-emerald-400 font-semibold">85%</span></label>
+            <input id="dubBgmVol" type="range" min="0" max="120" value="85" class="w-full accent-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">ระดับเสียงต้นฉบับ (กรณีไม่แยกเสียง): <span id="lblDubOrigVol" class="text-slate-300 font-semibold">18%</span></label>
+            <input id="dubOrigVol" type="range" min="0" max="50" value="18" class="w-full accent-indigo-500" />
           </div>
           <div>
             <label class="block text-xs text-slate-400 mb-1">รูปแบบ Export</label>
@@ -422,11 +437,18 @@
               <option value="mp3">เฉพาะไฟล์เสียง MP3</option>
             </select>
           </div>
-          <div class="flex items-center pt-4">
-            <label class="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
-              <input id="dubBurnSub" type="checkbox" class="rounded bg-slate-900 border-slate-700 text-emerald-500" />
-              <span>ฝังซับไทยลงในวิดีโอ (Hardsub)</span>
-            </label>
+          <div class="md:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+            <div class="flex flex-wrap gap-5">
+              <label class="inline-flex items-center gap-2 text-xs text-emerald-300 cursor-pointer">
+                <input id="dubSeparateVocals" type="checkbox" checked class="rounded bg-slate-900 border-slate-700 text-emerald-500" />
+                <span>ใช้แทร็ก BGM/SFX ที่แยกเสียงพูดจีนออกแล้ว (แนะนำ)</span>
+              </label>
+              <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input id="dubBurnSub" type="checkbox" class="rounded bg-slate-900 border-slate-700 text-emerald-500" />
+                <span>ฝังซับไทยลงในวิดีโอ (Hardsub)</span>
+              </label>
+            </div>
+            <span id="dubSeparationStatus" class="text-xs text-slate-400"></span>
           </div>
         </div>
 
