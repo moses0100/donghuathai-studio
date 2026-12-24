@@ -180,8 +180,11 @@ def build_translation_system_prompt(
 3. **แก้คำผิดจาก ASR อัตโนมัติ**: ต้นฉบับอาจมาจาก Whisper ซึ่งบางคำพ้องเสียงในภาษาจีนอาจเพี้ยน ให้เดาและแปลตามบริบทจริงของเรื่องและคลังศัพท์
 4. **คุมความต่อเนื่องด้วย `prev_context`**: หากมี `prev_context` แนบมา ให้ใช้อ่านเพื่อคุมอารมณ์ สรรพนาม และประโยคที่เชื่อมกัน **ห้ามแปล `prev_context` ซ้ำลงในผลลัพธ์เด็ดขาด**
 5. **ยึดคลังศัพท์อย่างเคร่งครัด**: ใช้ชื่อตัวละคร สกิล และคำศัพท์ตาม Glossary ด้านล่างให้ตรงกันทุกบรรทัด
-6. **รูปแบบ Output (Strict JSON Array เท่านั้น)**:
-   - ตอบกลับเป็น JSON Array เท่านั้น: `[{{"id": 1, "th": "คำแปลไทย"}}, ...]`
+6. **ระบุตัวละครผู้พูด (`speaker`) และอารมณ์ (`emotion`) ทุกบรรทัด**:
+   - `speaker`: ใช้ชื่อไทยจาก Glossary (เช่น "หลินเย่") หรือ "ผู้บรรยาย" / "ระบบ" / "ตัวประกอบชาย" / "ตัวประกอบหญิง" ตามบริบท
+   - `emotion`: เลือก 1 ค่าจาก `normal`, `angry`, `scared`, `whisper`, `excited`, `sad`, `sarcastic` เพื่อส่งต่อให้ระบบพากย์ไทยปรับน้ำเสียงตามอารมณ์จริง
+7. **รูปแบบ Output (Strict JSON Array เท่านั้น)**:
+   - ตอบกลับเป็น JSON Array เท่านั้น: `[{{"id": 1, "speaker": "ชื่อผู้พูด", "emotion": "normal", "th": "คำแปลไทย"}}, ...]`
    - จำนวนสมาชิกและค่า `id` ต้องตรงกับรายการ `lines_to_translate` **ครบทุกบรรทัด ห้ามข้าม ห้ามรวมบรรทัด ห้ามเพิ่มบรรทัด**
    - ห้ามใส่ Markdown explanation หรือข้อความใด ๆ นอกเหนือจาก JSON Array
 
@@ -196,14 +199,15 @@ def build_translation_user_prompt(
 ) -> str:
     payload: dict[str, Any] = {
         "prev_context_DO_NOT_TRANSLATE": [
-            {"id": s.id, "zh": s.zh, "th": s.th} for s in prev_context
+            {"id": s.id, "speaker": s.speaker, "emotion": s.emotion, "zh": s.zh, "th": s.th}
+            for s in prev_context
         ],
         "lines_to_translate": [
             {"id": s.id, "zh": s.zh} for s in batch
         ],
     }
     prompt = (
-        "แปลเฉพาะรายการใน `lines_to_translate` เป็นภาษาไทยธรรมชาติสำหรับพากย์เสียง "
+        "แปลเฉพาะรายการใน `lines_to_translate` เป็นภาษาไทยธรรมชาติสำหรับพากย์เสียง พร้อมระบุ speaker และ emotion "
         f"(ต้องคืนค่า JSON Array ครบทั้ง {len(batch)} รายการ ตาม id เดิมเป๊ะ ๆ):\n\n"
         + json.dumps(payload, ensure_ascii=False, indent=2)
     )

@@ -13,6 +13,7 @@ from app.core.dubber import THAI_VOICES
 from app.core.llm_client import LLMClient
 from app.core.prompts import GENRE_PRESETS
 from app.core.separator import check_demucs_available
+from app.core.tts_engines import EMOTION_OPTIONS, TTS_ENGINE_CATALOG
 from app.utils.ffmpeg_utils import check_ffmpeg_available
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -33,6 +34,8 @@ def get_settings() -> dict[str, Any]:
         "settings": rs.model_dump(),
         "presets": list(GENRE_PRESETS.values()),
         "voices": THAI_VOICES,
+        "tts_engines": TTS_ENGINE_CATALOG,
+        "emotions": EMOTION_OPTIONS,
         "asr_models": SUPPORTED_ASR_MODELS,
         "system": {
             "ffmpeg": check_ffmpeg_available(),

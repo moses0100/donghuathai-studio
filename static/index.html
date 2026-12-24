@@ -365,7 +365,8 @@
             <thead class="bg-slate-950 text-slate-400 border-b border-slate-800">
               <tr>
                 <th class="py-2.5 px-3 w-36">Timestamp</th>
-                <th class="py-2.5 px-3 w-2/5">ต้นฉบับจีน</th>
+                <th class="py-2.5 px-3 w-44">ตัวละคร &amp; อารมณ์</th>
+                <th class="py-2.5 px-3 w-1/3">ต้นฉบับจีน</th>
                 <th class="py-2.5 px-3">คำแปลไทย (แก้ไขแล้วบันทึกอัตโนมัติ)</th>
                 <th class="py-2.5 px-3 w-32 text-right">เครื่องมือ</th>
               </tr>
@@ -403,7 +404,11 @@
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-950 border border-slate-800 rounded-lg p-4">
           <div>
-            <label class="block text-xs text-slate-400 mb-1">เสียงพากย์ไทย</label>
+            <label class="block text-xs text-slate-400 mb-1">เอนจินเสียงหลัก (TTS Engine)</label>
+            <select id="dubTtsEngine" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">เสียงเริ่มต้น (Default Voice)</label>
             <select id="dubVoice" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm"></select>
           </div>
           <div>
@@ -437,18 +442,59 @@
               <option value="mp3">เฉพาะไฟล์เสียง MP3</option>
             </select>
           </div>
-          <div class="md:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
-            <div class="flex flex-wrap gap-5">
+          <div class="md:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-4">
+            <div class="flex flex-wrap gap-4">
+              <label class="inline-flex items-center gap-2 text-xs text-indigo-300 cursor-pointer">
+                <input id="dubMultiSpeaker" type="checkbox" checked class="rounded bg-slate-900 border-slate-700 text-indigo-500" />
+                <span>🎭 พากย์แยกเสียงตามตัวละคร (Multi-Speaker)</span>
+              </label>
               <label class="inline-flex items-center gap-2 text-xs text-emerald-300 cursor-pointer">
                 <input id="dubSeparateVocals" type="checkbox" checked class="rounded bg-slate-900 border-slate-700 text-emerald-500" />
-                <span>ใช้แทร็ก BGM/SFX ที่แยกเสียงพูดจีนออกแล้ว (แนะนำ)</span>
+                <span>ใช้แทร็ก BGM/SFX ล้วน</span>
               </label>
               <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                 <input id="dubBurnSub" type="checkbox" class="rounded bg-slate-900 border-slate-700 text-emerald-500" />
-                <span>ฝังซับไทยลงในวิดีโอ (Hardsub)</span>
+                <span>ฝังซับไทย (Hardsub)</span>
               </label>
             </div>
             <span id="dubSeparationStatus" class="text-xs text-slate-400"></span>
+          </div>
+        </div>
+
+        <!-- Voice Casting Table (Multi-Speaker) -->
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-semibold text-indigo-300">🎭 ตารางจัดเสียงตัวละคร (Voice Casting)</h4>
+              <p class="text-xs text-slate-400">กำหนด Engine, เสียง, Pitch/Rate หรือแนบไฟล์เสียง 5-10 วิ (สำหรับ F5-TTS-THAI) แยกตามตัวละคร</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btnAutoCast" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs text-indigo-300">
+                ✨ จัดเสียงอัตโนมัติตาม Engine
+              </button>
+              <button id="btnAddCastRow" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">
+                + เพิ่มตัวละคร
+              </button>
+              <button id="btnSaveVoiceCast" class="px-3.5 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs text-white font-semibold">
+                💾 บันทึก Voice Cast
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-2 pr-2">ชื่อตัวละคร (Speaker)</th>
+                  <th class="py-2 pr-2 w-40">TTS Engine</th>
+                  <th class="py-2 pr-2 w-48">เสียง (Voice ID)</th>
+                  <th class="py-2 pr-2 w-24">Pitch</th>
+                  <th class="py-2 pr-2 w-24">Rate</th>
+                  <th class="py-2 pr-2">Ref Audio (F5-TTS)</th>
+                  <th class="py-2 w-8"></th>
+                </tr>
+              </thead>
+              <tbody id="voiceCastBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
           </div>
         </div>
 
@@ -504,6 +550,34 @@
             🔌 ทดสอบการเชื่อมต่อ API
           </button>
           <span id="testLlmStatus" class="text-xs text-slate-400"></span>
+        </div>
+
+        <hr class="border-slate-800" />
+
+        <div class="space-y-3">
+          <h4 class="text-xs font-semibold text-indigo-300 uppercase tracking-wider">ตั้งค่า Multi-Engine TTS (เสียงพากย์ขั้นสูง)</h4>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Gemini Native TTS Model (ใช้ Gemini API Key ด้านบน)</label>
+              <input id="setGeminiTtsModel" type="text" placeholder="gemini-2.5-flash-preview-tts"
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">F5-TTS-THAI Server URL (Local Voice Cloning)</label>
+              <input id="setF5TtsUrl" type="text" placeholder="http://127.0.0.1:7860"
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">ElevenLabs API Key</label>
+              <input id="setElevenLabsKey" type="password" placeholder="sk_..."
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Botnoi Voice API Token</label>
+              <input id="setBotnoiToken" type="password" placeholder="วาง Botnoi Token"
+                class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm" />
+            </div>
+          </div>
         </div>
 
         <hr class="border-slate-800" />

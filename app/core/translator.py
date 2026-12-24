@@ -23,6 +23,7 @@ from app.models.schemas import (
     JobData,
     JobStatus,
     SubtitleSegment,
+    VoiceCastEntry,
 )
 from app.utils.srt_utils import write_srt_file
 
@@ -73,16 +74,18 @@ def extract_json_value(raw_text: str) -> Any:
     raise ValueError(f"ไม่สามารถแปลงผลลัพธ์เป็น JSON ได้: {cleaned[:240]}")
 
 
-def parse_batch_translation_json(
+VALID_EMOTIONS = {"normal", "angry", "scared", "whisper", "excited", "sad", "sarcastic"}
+
+
+def parse_batch_translation_rich(
     raw_text: str,
     expected_ids: list[int],
-) -> tuple[dict[int, str], list[int]]:
-    """Parse strict JSON array [{'id': 1, 'th': '...'}] and return (valid_map, missing_ids)."""
+) -> tuple[dict[int, dict[str, str]], list[int]]:
+    """Parse JSON array [{'id': 1, 'th': '...', 'speaker': '...', 'emotion': '...'}]."""
     parsed = extract_json_value(raw_text)
 
     items: Any = parsed
     if isinstance(parsed, dict):
-        # Accept common wrapper keys if a model wrapped the array
         for key in ("translations", "items", "lines", "data", "result"):
             if isinstance(parsed.get(key), list):
                 items = parsed[key]
@@ -92,7 +95,7 @@ def parse_batch_translation_json(
         raise ValueError("ผลลัพธ์ JSON ไม่ใช่ Array ของ {id, th}")
 
     expected_set = set(expected_ids)
-    valid_map: dict[int, str] = {}
+    valid_map: dict[int, dict[str, str]] = {}
 
     for entry in items:
         if not isinstance(entry, dict):
@@ -107,10 +110,26 @@ def parse_batch_translation_json(
             continue
         th_text = str(raw_th).strip()
         if seg_id in expected_set and th_text:
-            valid_map[seg_id] = th_text
+            speaker = str(entry.get("speaker") or "").strip() or "ผู้บรรยาย"
+            raw_emo = str(entry.get("emotion") or "normal").strip().lower()
+            emotion = raw_emo if raw_emo in VALID_EMOTIONS else "normal"
+            valid_map[seg_id] = {
+                "th": th_text,
+                "speaker": speaker,
+                "emotion": emotion,
+            }
 
     missing_ids = [sid for sid in expected_ids if sid not in valid_map]
     return valid_map, missing_ids
+
+
+def parse_batch_translation_json(
+    raw_text: str,
+    expected_ids: list[int],
+) -> tuple[dict[int, str], list[int]]:
+    """Backward-compatible helper returning ({id: th}, missing_ids)."""
+    rich_map, missing_ids = parse_batch_translation_rich(raw_text, expected_ids)
+    return {k: v["th"] for k, v in rich_map.items()}, missing_ids
 
 
 # ------------------------------------------------------------------
@@ -297,15 +316,14 @@ def _translate_batch_with_retry(
     prev_context: list[SubtitleSegment],
     max_retries: int,
     check_cancel: Any,
-) -> tuple[dict[int, str], list[int]]:
+) -> tuple[dict[int, dict[str, str]], list[int]]:
     """Translate a batch enforcing strict JSON array & ID count, retrying up to max_retries."""
     expected_ids = [s.id for s in batch]
-    collected: dict[int, str] = {}
+    collected: dict[int, dict[str, str]] = {}
     retry_hint = ""
 
     for attempt in range(1, max_retries + 1):
         check_cancel()
-        # On retries, only ask for missing lines if we already got most of them, or re-ask full batch
         remaining = [s for s in batch if s.id not in collected]
         target_ids = [s.id for s in remaining]
         if not remaining:
@@ -324,7 +342,7 @@ def _translate_batch_with_retry(
                 json_mode=True,
                 check_cancel=check_cancel,
             )
-            valid_map, missing_ids = parse_batch_translation_json(raw, target_ids)
+            valid_map, missing_ids = parse_batch_translation_rich(raw, target_ids)
             collected.update(valid_map)
 
             if not missing_ids:
@@ -332,7 +350,7 @@ def _translate_batch_with_retry(
 
             retry_hint = (
                 f"ครั้งที่แล้วส่งคืนไม่ครบ ขาด id: {missing_ids[:15]}. "
-                f"กรุณาตอบกลับเป็น JSON Array [{{'id': ..., 'th': '...'}}] ให้ครบทั้ง {len(missing_ids)} รายการ"
+                f"กรุณาตอบกลับเป็น JSON Array [{{'id': ..., 'speaker': '...', 'emotion': '...', 'th': '...'}}] ให้ครบทั้ง {len(missing_ids)} รายการ"
             )
             logger.warning(
                 "Batch attempt %d/%d missing %d IDs: %s",
@@ -344,12 +362,83 @@ def _translate_batch_with_retry(
         except Exception as exc:
             retry_hint = (
                 f"ครั้งที่แล้ว JSON พัง ({exc}). "
-                "ห้ามมีข้อความอื่นนอก JSON Array เด็ดขาด ต้องเป็นรูปแบบ [{\"id\": 1, \"th\": \"...\"}]"
+                'ห้ามมีข้อความอื่นนอก JSON Array เด็ดขาด ต้องเป็นรูปแบบ [{"id": 1, "speaker": "...", "emotion": "normal", "th": "..."}]'
             )
             logger.warning("Batch attempt %d/%d JSON error: %s", attempt, max_retries, exc)
 
     still_missing = [sid for sid in expected_ids if sid not in collected]
     return collected, still_missing
+
+
+def build_default_voice_cast(
+    segments: list[SubtitleSegment],
+    glossary: GlossaryData,
+    default_engine: str = "edge_tts",
+    existing_cast: Optional[list[VoiceCastEntry]] = None,
+) -> list[VoiceCastEntry]:
+    """Auto-assign distinct voices/pitches for every unique speaker found in segments."""
+    existing_by_speaker = {c.speaker: c for c in (existing_cast or [])}
+    gender_by_name = {c.th.strip(): c.gender for c in glossary.characters if c.th.strip()}
+
+    # Pitch presets to differentiate multiple male/female characters on edge_tts
+    male_pitches = ["+0Hz", "-12Hz", "+10Hz", "-20Hz", "+16Hz"]
+    female_pitches = ["+0Hz", "+12Hz", "-10Hz", "+18Hz", "-16Hz"]
+    gemini_male = ["Charon", "Fenrir", "Orus", "Puck"]
+    gemini_female = ["Kore", "Aoede", "Leda", "Zephyr"]
+
+    m_idx = 0
+    f_idx = 0
+    seen: list[str] = []
+    for seg in segments:
+        sp = (seg.speaker or "ผู้บรรยาย").strip() or "ผู้บรรยาย"
+        if sp not in seen:
+            seen.append(sp)
+
+    cast: list[VoiceCastEntry] = []
+    for sp in seen:
+        if sp in existing_by_speaker:
+            cast.append(existing_by_speaker[sp])
+            continue
+
+        g = gender_by_name.get(sp, "unknown")
+        if g == "unknown":
+            if any(k in sp for k in ("หญิง", "สาว", "แม่", "พี่สาว", "น้องสาว", "นางเอก", "ระบบ")):
+                g = "female"
+            else:
+                g = "male"
+
+        if default_engine == "gemini_tts":
+            if g == "female":
+                vid = gemini_female[f_idx % len(gemini_female)]
+                f_idx += 1
+            else:
+                vid = gemini_male[m_idx % len(gemini_male)]
+                m_idx += 1
+            cast.append(VoiceCastEntry(speaker=sp, engine="gemini_tts", voice_id=vid))
+        else:
+            if g == "female":
+                pitch = female_pitches[f_idx % len(female_pitches)]
+                f_idx += 1
+                cast.append(
+                    VoiceCastEntry(
+                        speaker=sp,
+                        engine="edge_tts",
+                        voice_id="th-TH-PremwadeeNeural",
+                        pitch=pitch,
+                    )
+                )
+            else:
+                pitch = male_pitches[m_idx % len(male_pitches)]
+                m_idx += 1
+                cast.append(
+                    VoiceCastEntry(
+                        speaker=sp,
+                        engine="edge_tts",
+                        voice_id="th-TH-NiwatNeural",
+                        pitch=pitch,
+                    )
+                )
+    return cast
 
 
 def run_translation(
@@ -454,13 +543,15 @@ def run_translation(
 
             still_missing = [s.id for s in batch_segs if s.id not in translated_map]
 
-            # Apply translations to job.segments
+            # Apply translations, speaker, and emotion to job.segments
             for idx in seg_indices:
                 seg = job.segments[idx]
                 if seg.id in translated_map:
-                    seg.th = translated_map[seg.id]
+                    item = translated_map[seg.id]
+                    seg.th = item["th"]
+                    seg.speaker = item["speaker"]
+                    seg.emotion = item["emotion"]
                 elif not seg.th.strip():
-                    # Ultimate fallback: keep original Chinese marked so nothing is blank/lost
                     seg.th = f"[รอแก้] {seg.zh}"
 
             if still_missing:
@@ -482,8 +573,14 @@ def run_translation(
                 message=f"แปลชุดที่ {b_idx}/{total_batches} สำเร็จ (ID {batch_segs[0].id}-{batch_segs[-1].id})",
             )
 
-        # Export Thai-only and Bilingual SRT automatically upon completion
+        # Export Thai-only and Bilingual SRT + auto-populate multi-speaker Voice Cast
         job = jm.load_job(job_id)
+        job.config.dubbing.voice_cast = build_default_voice_cast(
+            segments=job.segments,
+            glossary=glossary,
+            default_engine=job.config.dubbing.tts_engine,
+            existing_cast=job.config.dubbing.voice_cast,
+        )
         out_dir = jm.output_dir(job_id)
         srt_th_path = write_srt_file(out_dir / "sub_th.srt", job.segments, mode="th")
         srt_bi_path = write_srt_file(out_dir / "sub_zh_th.srt", job.segments, mode="bilingual")

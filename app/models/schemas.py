@@ -76,7 +76,20 @@ class TranslationConfig(BaseModel):
     max_retries: int = Field(default=3, ge=1, le=6)
 
 
+class VoiceCastEntry(BaseModel):
+    """Per-character voice assignment for multi-speaker dubbing."""
+
+    speaker: str
+    engine: str = "edge_tts"  # 'edge_tts' | 'gemini_tts' | 'f5_tts_thai' | 'elevenlabs' | 'botnoi'
+    voice_id: str = "th-TH-NiwatNeural"
+    pitch: str = "+0Hz"
+    rate: str = "+0%"
+    ref_audio_path: Optional[str] = None
+    ref_text: str = ""
+
+
 class DubbingConfig(BaseModel):
+    tts_engine: str = "edge_tts"
     voice: str = "th-TH-NiwatNeural"
     base_rate: str = "+0%"
     max_atempo: float = Field(default=1.35, ge=1.0, le=2.0)
@@ -85,6 +98,8 @@ class DubbingConfig(BaseModel):
     separate_vocals: bool = True
     separator_model: str = "htdemucs"
     bgm_volume: float = Field(default=0.85, ge=0.0, le=1.5)
+    enable_multi_speaker: bool = True
+    voice_cast: list[VoiceCastEntry] = Field(default_factory=list)
     burn_subtitles: bool = False
     export_format: Literal["mp4", "mp3", "both"] = "mp4"
 
@@ -122,6 +137,8 @@ class SubtitleSegment(BaseModel):
     end_ms: int
     zh: str
     th: str = ""
+    speaker: str = "ผู้บรรยาย"
+    emotion: str = "normal"  # normal | angry | scared | whisper | excited | sad | sarcastic
     th_edited: bool = False
     dub: Optional[SegmentDubInfo] = None
 

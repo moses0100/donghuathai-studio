@@ -4,6 +4,8 @@ const state = {
   settings: null,
   presets: [],
   voices: [],
+  ttsEngines: [],
+  emotions: [],
   jobs: [],
   currentJobId: null,
   currentJob: null,
@@ -100,6 +102,8 @@ async function loadSettings() {
     state.settings = data.settings;
     state.presets = data.presets || [];
     state.voices = data.voices || [];
+    state.ttsEngines = data.tts_engines || [];
+    state.emotions = data.emotions || [];
 
     // System badges
     const ff = data.system?.ffmpeg;
@@ -129,7 +133,11 @@ async function loadSettings() {
       .map((v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.name)}</option>`)
       .join("");
     $("cfgTtsVoice").innerHTML = voiceOptions;
-    $("dubVoice").innerHTML = voiceOptions;
+
+    $("dubTtsEngine").innerHTML = state.ttsEngines
+      .map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`)
+      .join("");
+    populateVoicesForEngine(state.settings.tts_engine || "edge_tts", state.settings.tts_voice || "th-TH-NiwatNeural");
 
     $("cfgAsrModel").value = state.settings.asr_model || "large-v3-turbo";
     $("cfgAsrDevice").value = state.settings.asr_device || "auto";
@@ -151,8 +159,23 @@ function openSettingsModal() {
   $("setBatchSize").value = state.settings.batch_size;
   $("setContextWindow").value = state.settings.context_window;
   $("setMaxRetries").value = state.settings.max_retries;
+  $("setGeminiTtsModel").value = state.settings.gemini_tts_model || "gemini-2.5-flash-preview-tts";
+  $("setF5TtsUrl").value = state.settings.f5_tts_api_url || "http://127.0.0.1:7860";
+  $("setElevenLabsKey").value = state.settings.elevenlabs_api_key || "";
+  $("setBotnoiToken").value = state.settings.botnoi_api_token || "";
   $("testLlmStatus").textContent = "";
   $("settingsModal").classList.remove("hidden");
+}
+
+function populateVoicesForEngine(engineId, selectedVoiceId = "") {
+  const eng = state.ttsEngines.find((e) => e.id === engineId) || state.ttsEngines[0];
+  const voices = eng?.voices || state.voices || [];
+  $("dubVoice").innerHTML = voices
+    .map((v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.name)}</option>`)
+    .join("");
+  if (selectedVoiceId && voices.some((v) => v.id === selectedVoiceId)) {
+    $("dubVoice").value = selectedVoiceId;
+  }
 }
 
 function syncProviderFieldsInModal(providerName) {
@@ -174,6 +197,10 @@ async function saveSettingsFromModal() {
     batch_size: parseInt($("setBatchSize").value, 10) || 25,
     context_window: parseInt($("setContextWindow").value, 10) || 5,
     max_retries: parseInt($("setMaxRetries").value, 10) || 3,
+    gemini_tts_model: $("setGeminiTtsModel").value.trim() || "gemini-2.5-flash-preview-tts",
+    f5_tts_api_url: $("setF5TtsUrl").value.trim() || "http://127.0.0.1:7860",
+    elevenlabs_api_key: $("setElevenLabsKey").value.trim(),
+    botnoi_api_token: $("setBotnoiToken").value.trim(),
     providers: {
       [prov]: {
         api_key: $("setProviderKey").value.trim(),
@@ -693,9 +720,21 @@ function renderSubtitleTable() {
 
   const tbody = $("subtitleTableBody");
   if (!pageItems.length) {
-    tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-500">ยังไม่มีข้อมูลซับไตเติล</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-500">ยังไม่มีข้อมูลซับไตเติล</td></tr>`;
     return;
   }
+
+  const emoOpts = state.emotions.length
+    ? state.emotions
+    : [
+        { id: "normal", label: "ปกติ" },
+        { id: "angry", label: "โกรธ" },
+        { id: "scared", label: "ตกใจ" },
+        { id: "whisper", label: "กระซิบ" },
+        { id: "excited", label: "ตื่นเต้น" },
+        { id: "sad", label: "เศร้า" },
+        { id: "sarcastic", label: "กวนๆ" },
+      ];
 
   tbody.innerHTML = pageItems
     .map((s) => {
@@ -710,6 +749,15 @@ function renderSubtitleTable() {
             <div>${formatMs(s.start_ms)}</div>
             <div class="text-slate-600">→ ${formatMs(s.end_ms)}</div>
             ${tempoBadge}
+          </td>
+          <td class="py-2 px-3 align-top space-y-1.5">
+            <input data-seg-speaker="${s.id}" value="${escapeHtml(s.speaker || "ผู้บรรยาย")}"
+              placeholder="ผู้พูด"
+              class="w-full px-2 py-1 rounded bg-slate-950 border border-slate-800 text-[11px] text-indigo-300" />
+            <select data-seg-emotion="${s.id}"
+              class="w-full px-1.5 py-1 rounded bg-slate-950 border border-slate-800 text-[11px] text-slate-300">
+              ${emoOpts.map((e) => `<option value="${e.id}" ${(s.emotion || "normal") === e.id ? "selected" : ""}>${escapeHtml(e.label)}</option>`).join("")}
+            </select>
           </td>
           <td class="py-2 px-3 align-top text-slate-300 leading-relaxed">${escapeHtml(s.zh)}</td>
           <td class="py-2 px-3 align-top">
@@ -729,27 +777,43 @@ function renderSubtitleTable() {
     })
     .join("");
 
-  // Bind inline edit autosave
-  tbody.querySelectorAll("textarea[data-seg-input]").forEach((ta) => {
-    ta.addEventListener("change", async () => {
-      const segId = Number(ta.dataset.segInput);
-      const newTh = ta.value.trim();
-      try {
-        await apiFetch(`/api/jobs/${state.currentJobId}/segments/${segId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ th: newTh }),
-        });
-        const seg = state.currentJob.segments.find((x) => x.id === segId);
-        if (seg) {
-          seg.th = newTh;
-          seg.th_edited = true;
-        }
-        toast(`บันทึกบรรทัด #${segId} แล้ว`, "success");
-      } catch (err) {
-        toast(`บันทึกไม่สำเร็จ: ${err.message}`, "error");
+  // Helper to persist any inline change (th, speaker, emotion)
+  const saveRow = async (segId) => {
+    const ta = tbody.querySelector(`textarea[data-seg-input="${segId}"]`);
+    const spIn = tbody.querySelector(`input[data-seg-speaker="${segId}"]`);
+    const emoSel = tbody.querySelector(`select[data-seg-emotion="${segId}"]`);
+    const payload = {
+      th: ta ? ta.value.trim() : "",
+      speaker: spIn ? spIn.value.trim() : "ผู้บรรยาย",
+      emotion: emoSel ? emoSel.value : "normal",
+    };
+    try {
+      await apiFetch(`/api/jobs/${state.currentJobId}/segments/${segId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const seg = state.currentJob.segments.find((x) => x.id === segId);
+      if (seg) {
+        seg.th = payload.th;
+        seg.speaker = payload.speaker;
+        seg.emotion = payload.emotion;
+        seg.th_edited = true;
       }
-    });
+      toast(`บันทึกบรรทัด #${segId} แล้ว`, "success");
+    } catch (err) {
+      toast(`บันทึกไม่สำเร็จ: ${err.message}`, "error");
+    }
+  };
+
+  tbody.querySelectorAll("textarea[data-seg-input]").forEach((el) => {
+    el.addEventListener("change", () => saveRow(Number(el.dataset.segInput)));
+  });
+  tbody.querySelectorAll("input[data-seg-speaker]").forEach((el) => {
+    el.addEventListener("change", () => saveRow(Number(el.dataset.segSpeaker)));
+  });
+  tbody.querySelectorAll("select[data-seg-emotion]").forEach((el) => {
+    el.addEventListener("change", () => saveRow(Number(el.dataset.segEmotion)));
   });
 
   // Bind AI Refine
@@ -831,7 +895,8 @@ function renderDubbingTab() {
   const job = state.currentJob;
   if (!job) return;
   const d = job.config.dubbing;
-  $("dubVoice").value = d.voice || "th-TH-NiwatNeural";
+  $("dubTtsEngine").value = d.tts_engine || "edge_tts";
+  populateVoicesForEngine(d.tts_engine || "edge_tts", d.voice || "th-TH-NiwatNeural");
   $("dubBaseRate").value = d.base_rate || "+0%";
   $("dubMaxAtempo").value = d.max_atempo ?? 1.35;
   const volPct = Math.round((d.original_volume ?? 0.18) * 100);
@@ -840,14 +905,17 @@ function renderDubbingTab() {
   const bgmPct = Math.round((d.bgm_volume ?? 0.85) * 100);
   $("dubBgmVol").value = bgmPct;
   $("lblDubBgmVol").textContent = `${bgmPct}%`;
+  $("dubMultiSpeaker").checked = d.enable_multi_speaker !== false;
   $("dubSeparateVocals").checked = d.separate_vocals !== false;
   $("dubExportFormat").value = d.export_format || "both";
   $("dubBurnSub").checked = Boolean(d.burn_subtitles);
 
   const hasBgm = Boolean(job.input?.bgm_sfx_path);
   $("dubSeparationStatus").innerHTML = hasBgm
-    ? `<span class="text-emerald-400">✓ แยกแทร็ก BGM/SFX เรียบร้อยแล้ว (พร้อมมิกซ์แบบไร้เสียงจีนแทรก)</span>`
-    : `<span class="text-amber-300">ยังไม่ได้แยกแทร็ก BGM/SFX (กดปุ่ม "แยกเสียง BGM/SFX" ด้านบนได้)</span>`;
+    ? `<span class="text-emerald-400">✓ แยกแทร็ก BGM/SFX เรียบร้อยแล้ว</span>`
+    : `<span class="text-amber-300">ยังไม่ได้แยกแทร็ก BGM/SFX</span>`;
+
+  renderVoiceCastTable(d.voice_cast || []);
 
   const out = job.outputs || {};
   const cards = [];
@@ -877,21 +945,145 @@ function renderDubbingTab() {
   }
 }
 
+function renderVoiceCastRow(entry = {}) {
+  const engId = entry.engine || $("dubTtsEngine").value || "edge_tts";
+  const eng = state.ttsEngines.find((e) => e.id === engId) || state.ttsEngines[0];
+  const voices = eng?.voices || state.voices || [];
+  const voiceOpts = voices
+    .map((v) => `<option value="${escapeHtml(v.id)}" ${v.id === entry.voice_id ? "selected" : ""}>${escapeHtml(v.name)}</option>`)
+    .join("");
+  const engOpts = state.ttsEngines
+    .map((e) => `<option value="${escapeHtml(e.id)}" ${e.id === engId ? "selected" : ""}>${escapeHtml(e.id)}</option>`)
+    .join("");
+  const refBadge = entry.ref_audio_path
+    ? `<span class="text-[10px] text-emerald-400 truncate max-w-[110px]" title="${escapeHtml(entry.ref_audio_path)}">✓ มีไฟล์แล้ว</span>`
+    : `<span class="text-[10px] text-slate-500">ยังไม่มี</span>`;
+
+  return `
+    <tr class="cast-row">
+      <td class="py-1.5 pr-2"><input data-cf="speaker" value="${escapeHtml(entry.speaker || "")}" placeholder="ชื่อตัวละคร" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-800 text-indigo-300" /></td>
+      <td class="py-1.5 pr-2"><select data-cf="engine" class="cast-engine-sel w-full px-1.5 py-1 rounded bg-slate-900 border border-slate-800">${engOpts}</select></td>
+      <td class="py-1.5 pr-2"><select data-cf="voice_id" class="cast-voice-sel w-full px-1.5 py-1 rounded bg-slate-900 border border-slate-800">${voiceOpts}</select></td>
+      <td class="py-1.5 pr-2"><input data-cf="pitch" value="${escapeHtml(entry.pitch || "+0Hz")}" placeholder="+0Hz" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-800 font-mono" /></td>
+      <td class="py-1.5 pr-2"><input data-cf="rate" value="${escapeHtml(entry.rate || "+0%")}" placeholder="+0%" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-800 font-mono" /></td>
+      <td class="py-1.5 pr-2">
+        <div class="flex items-center gap-1.5">
+          <input type="hidden" data-cf="ref_audio_path" value="${escapeHtml(entry.ref_audio_path || "")}" />
+          ${refBadge}
+          <label class="cursor-pointer px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-200">
+            อัปโหลด
+            <input type="file" accept=".wav,.mp3,.m4a" class="cast-ref-upload hidden" />
+          </label>
+        </div>
+      </td>
+      <td class="py-1.5 text-right"><button onclick="this.closest('tr').remove()" class="text-rose-400 hover:text-rose-300 px-1">✕</button></td>
+    </tr>
+  `;
+}
+
+function renderVoiceCastTable(castList) {
+  const tbody = $("voiceCastBody");
+  if (!castList.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-500">ยังไม่มีรายการตัวละคร กด "✨ จัดเสียงอัตโนมัติตาม Engine" หรือ "+ เพิ่มตัวละคร"</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = castList.map(renderVoiceCastRow).join("");
+  bindVoiceCastRowEvents();
+}
+
+function bindVoiceCastRowEvents() {
+  document.querySelectorAll("#voiceCastBody .cast-engine-sel").forEach((sel) => {
+    sel.onchange = () => {
+      const tr = sel.closest("tr");
+      const vSel = tr.querySelector(".cast-voice-sel");
+      const eng = state.ttsEngines.find((e) => e.id === sel.value) || state.ttsEngines[0];
+      vSel.innerHTML = (eng?.voices || [])
+        .map((v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.name)}</option>`)
+        .join("");
+    };
+  });
+  document.querySelectorAll("#voiceCastBody .cast-ref-upload").forEach((inp) => {
+    inp.onchange = async () => {
+      const file = inp.files[0];
+      if (!file || !state.currentJobId) return;
+      const tr = inp.closest("tr");
+      const speaker = tr.querySelector('[data-cf="speaker"]').value.trim() || "speaker";
+      const fd = new FormData();
+      fd.append("speaker", speaker);
+      fd.append("file", file);
+      try {
+        const res = await apiFetch(`/api/jobs/${state.currentJobId}/voice-cast/upload-ref`, {
+          method: "POST",
+          body: fd,
+        });
+        tr.querySelector('[data-cf="ref_audio_path"]').value = res.ref_audio_path;
+        toast(`อัปโหลดเสียงตัวอย่างสำหรับ "${speaker}" แล้ว`, "success");
+        await reloadCurrentJob();
+      } catch (err) {
+        toast(`อัปโหลดไม่สำเร็จ: ${err.message}`, "error");
+      }
+    };
+  });
+}
+
+function collectVoiceCastFromDOM() {
+  const list = [];
+  document.querySelectorAll("#voiceCastBody .cast-row").forEach((tr) => {
+    const get = (f) => tr.querySelector(`[data-cf="${f}"]`)?.value?.trim() || "";
+    const speaker = get("speaker");
+    if (!speaker) return;
+    list.push({
+      speaker,
+      engine: get("engine") || "edge_tts",
+      voice_id: get("voice_id") || "th-TH-NiwatNeural",
+      pitch: get("pitch") || "+0Hz",
+      rate: get("rate") || "+0%",
+      ref_audio_path: get("ref_audio_path") || null,
+      ref_text: "",
+    });
+  });
+  return list;
+}
+
+async function saveVoiceCastHandler() {
+  if (!state.currentJobId) return;
+  try {
+    const cast = collectVoiceCastFromDOM();
+    await apiFetch(`/api/jobs/${state.currentJobId}/voice-cast`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enable_multi_speaker: $("dubMultiSpeaker").checked,
+        tts_engine: $("dubTtsEngine").value,
+        voice_cast: cast,
+      }),
+    });
+    if (state.currentJob) state.currentJob.config.dubbing.voice_cast = cast;
+    toast("บันทึกตาราง Voice Casting เรียบร้อย", "success");
+  } catch (err) {
+    toast(`บันทึกไม่สำเร็จ: ${err.message}`, "error");
+  }
+}
+
 async function startDubbingHandler() {
   if (!state.currentJobId) return;
   try {
-    // Save updated dubbing config first
+    const voiceCast = collectVoiceCastFromDOM();
+    // Save updated dubbing config & voice cast first
     await apiFetch(`/api/jobs/${state.currentJobId}/config`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         dubbing: {
+          tts_engine: $("dubTtsEngine").value,
           voice: $("dubVoice").value,
           base_rate: $("dubBaseRate").value,
           max_atempo: parseFloat($("dubMaxAtempo").value) || 1.35,
           original_volume: Number($("dubOrigVol").value) / 100,
           separate_vocals: $("dubSeparateVocals").checked,
           bgm_volume: Number($("dubBgmVol").value) / 100,
+          enable_multi_speaker: $("dubMultiSpeaker").checked,
+          voice_cast: voiceCast,
           export_format: $("dubExportFormat").value,
           burn_subtitles: $("dubBurnSub").checked,
         },
@@ -1025,7 +1217,28 @@ function bindEvents() {
     renderSubtitleTable();
   });
 
-  // Dubbing & Vocal Separation
+  // Dubbing, Voice Casting & Vocal Separation
+  $("dubTtsEngine").addEventListener("change", (e) => populateVoicesForEngine(e.target.value));
+  $("btnAddCastRow").addEventListener("click", () => {
+    const tbody = $("voiceCastBody");
+    if (tbody.querySelector("td[colspan]")) tbody.innerHTML = "";
+    tbody.insertAdjacentHTML("beforeend", renderVoiceCastRow());
+    bindVoiceCastRowEvents();
+  });
+  $("btnSaveVoiceCast").addEventListener("click", saveVoiceCastHandler);
+  $("btnAutoCast").addEventListener("click", async () => {
+    if (!state.currentJobId) return;
+    try {
+      const eng = $("dubTtsEngine").value || "edge_tts";
+      await apiFetch(`/api/jobs/${state.currentJobId}/voice-cast/auto-cast?engine=${encodeURIComponent(eng)}`, {
+        method: "POST",
+      });
+      await reloadCurrentJob();
+      toast(`จัดเสียงตัวละครอัตโนมัติสำหรับ ${eng} เรียบร้อย`, "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
   $("btnStartDubbing").addEventListener("click", startDubbingHandler);
   $("btnRunSeparate").addEventListener("click", async () => {
     if (!state.currentJobId) return;

@@ -126,6 +126,7 @@ class RuntimeSettings(BaseModel):
     context_window: int = 5
     max_retries: int = 3
 
+    tts_engine: str = "edge_tts"
     tts_voice: str = "th-TH-NiwatNeural"
     tts_base_rate: str = "+0%"
     max_atempo: float = 1.35
@@ -134,6 +135,10 @@ class RuntimeSettings(BaseModel):
     separate_vocals: bool = True
     separator_model: str = "htdemucs"
     bgm_volume: float = 0.85
+    gemini_tts_model: str = "gemini-2.5-flash-preview-tts"
+    elevenlabs_api_key: str = ""
+    botnoi_api_token: str = ""
+    f5_tts_api_url: str = "http://127.0.0.1:7860"
 
 
 env_settings = EnvSettings()

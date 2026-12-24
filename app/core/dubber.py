@@ -13,7 +13,15 @@ from pathlib import Path
 from typing import Any, Optional
 
 from app.core.job_manager import JobManager, JobPausedError
-from app.models.schemas import JobData, JobStatus, SegmentDubInfo, SubtitleSegment
+from app.core.tts_engines import synthesize_line_async
+from app.models.schemas import (
+    DubbingConfig,
+    JobData,
+    JobStatus,
+    SegmentDubInfo,
+    SubtitleSegment,
+    VoiceCastEntry,
+)
 from app.utils.ffmpeg_utils import FFmpegError, get_audio_duration_ms, get_ffmpeg_bin
 from app.utils.srt_utils import write_srt_file
 
@@ -56,9 +64,37 @@ class PlannedClip:
 # ------------------------------------------------------------------
 
 
-def compute_tts_hash(text: str, voice: str, base_rate: str) -> str:
-    payload = f"{voice}|{base_rate}|{text.strip()}".encode("utf-8")
+def compute_tts_hash(
+    text: str,
+    voice: str,
+    base_rate: str,
+    *,
+    engine: str = "edge_tts",
+    pitch: str = "+0Hz",
+    emotion: str = "normal",
+    ref_audio: str = "",
+) -> str:
+    payload = f"{engine}|{voice}|{base_rate}|{pitch}|{emotion}|{ref_audio}|{text.strip()}".encode("utf-8")
     return hashlib.sha1(payload).hexdigest()[:10]
+
+
+def resolve_segment_cast(
+    seg: SubtitleSegment,
+    dub_cfg: DubbingConfig,
+) -> VoiceCastEntry:
+    """Resolve the VoiceCastEntry to use for a given segment's speaker."""
+    if dub_cfg.enable_multi_speaker and dub_cfg.voice_cast:
+        sp = (seg.speaker or "ผู้บรรยาย").strip()
+        for entry in dub_cfg.voice_cast:
+            if entry.speaker.strip() == sp:
+                return entry
+    return VoiceCastEntry(
+        speaker=seg.speaker or "ผู้บรรยาย",
+        engine=dub_cfg.tts_engine or "edge_tts",
+        voice_id=dub_cfg.voice or "th-TH-NiwatNeural",
+        pitch="+0Hz",
+        rate=dub_cfg.base_rate or "+0%",
+    )
 
 
 def measure_mp3_duration_ms(path: Path) -> int:
@@ -205,14 +241,15 @@ async def _synthesize_single_edge_tts(
 async def _synthesize_all_lines_async(
     job_id: str,
     segments: list[SubtitleSegment],
-    voice: str,
-    base_rate: str,
+    dub_cfg: DubbingConfig,
     cache_dir: Path,
     jm: JobManager,
     concurrency: int = 4,
 ) -> tuple[dict[int, Path], dict[int, int], dict[int, str]]:
-    """Synthesize all Thai lines concurrently with content-hash caching."""
-    sem = asyncio.Semaphore(concurrency)
+    """Synthesize all Thai lines concurrently with multi-speaker casting & content-hash caching."""
+    # Limit concurrency for Cloud/Local heavy TTS engines to avoid rate limits/VRAM OOM
+    eff_conc = 2 if dub_cfg.tts_engine in ("gemini_tts", "f5_tts_thai", "elevenlabs") else concurrency
+    sem = asyncio.Semaphore(eff_conc)
     total = len(segments)
     completed = 0
     files_map: dict[int, Path] = {}
@@ -228,17 +265,32 @@ async def _synthesize_all_lines_async(
             completed += 1
             return
 
-        h = compute_tts_hash(text, voice, base_rate)
+        cast = resolve_segment_cast(seg, dub_cfg)
+        ref_path = jm.resolve_job_file(job_id, cast.ref_audio_path) if cast.ref_audio_path else None
+        h = compute_tts_hash(
+            text=text,
+            voice=cast.voice_id,
+            base_rate=cast.rate or dub_cfg.base_rate,
+            engine=cast.engine,
+            pitch=cast.pitch,
+            emotion=seg.emotion or "normal",
+            ref_audio=cast.ref_audio_path or "",
+        )
         out_mp3 = cache_dir / f"{seg.id:05d}_{h}.mp3"
 
         if not (out_mp3.exists() and out_mp3.stat().st_size > 100):
             async with sem:
                 jm.check_pause(job_id)
-                await _synthesize_single_edge_tts(
+                await synthesize_line_async(
+                    engine=cast.engine,
                     text=text,
-                    voice=voice,
-                    rate=base_rate,
-                    out_path=out_mp3,
+                    voice_id=cast.voice_id,
+                    rate=cast.rate or dub_cfg.base_rate,
+                    pitch=cast.pitch or "+0Hz",
+                    emotion=seg.emotion or "normal",
+                    ref_audio_path=ref_path,
+                    ref_text=cast.ref_text or "",
+                    out_mp3=out_mp3,
                 )
 
         dur_ms = measure_mp3_duration_ms(out_mp3)
@@ -265,14 +317,25 @@ def synthesize_preview_audio(
     voice: str,
     base_rate: str,
     out_path: Path,
+    *,
+    engine: str = "edge_tts",
+    pitch: str = "+0Hz",
+    emotion: str = "normal",
+    ref_audio_path: Optional[Path] = None,
+    ref_text: str = "",
 ) -> Path:
-    """Synchronously synthesize a single preview line (for UI preview button)."""
+    """Synchronously synthesize a single preview line using any configured TTS engine."""
     return asyncio.run(
-        _synthesize_single_edge_tts(
+        synthesize_line_async(
+            engine=engine,
             text=text.strip(),
-            voice=voice,
+            voice_id=voice,
             rate=base_rate,
-            out_path=out_path,
+            pitch=pitch,
+            emotion=emotion,
+            ref_audio_path=ref_audio_path,
+            ref_text=ref_text,
+            out_mp3=out_path,
         )
     )
 
@@ -527,13 +590,12 @@ def run_dubbing(job_id: str, jm: JobManager) -> JobData:
     )
 
     try:
-        # 1. Synthesize all Thai lines via edge-tts (with cache)
+        # 1. Synthesize all Thai lines via multi-engine TTS (with cache & multi-speaker casting)
         files_map, dur_map, hash_map = asyncio.run(
             _synthesize_all_lines_async(
                 job_id=job_id,
                 segments=job.segments,
-                voice=dub_cfg.voice,
-                base_rate=dub_cfg.base_rate,
+                dub_cfg=dub_cfg,
                 cache_dir=cache_dir,
                 jm=jm,
             )
